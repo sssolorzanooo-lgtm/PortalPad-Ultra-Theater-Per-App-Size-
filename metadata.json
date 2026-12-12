@@ -1,0 +1,8 @@
+{
+  "name": "PortalPad-Ultra (Theater and Per App Zoom) ",
+  "description": "Imported from GitHub: sssolorzanooo-lgtm/PortalPad-Ultra-Beta-",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
