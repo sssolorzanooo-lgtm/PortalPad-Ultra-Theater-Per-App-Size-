@@ -3845,7 +3845,6 @@ private fun StartTab(
     val serviceRunning by app.serviceRunning.collectAsState()
     val externalDisplayId by app.externalDisplayId.collectAsState()
     val inputOnlyMode by app.inputOnlyMode.collectAsState()
-    var showPreLaunchModeDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     // Last-used interface, for the Launch button label. Mode-switches persist
@@ -3991,281 +3990,38 @@ private fun StartTab(
         )
     }
     ScaleToFit(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Two primary actions side by side: Start/Stop Service (left) and Launch
-        // trackpad (right). Equal size, shorter height, each with a two-line label
-        // (action on top, hint underneath).
-        val canLaunchTrackpad = serviceRunning && externalDisplayId != null
-        val greenStart = Color(0xFF2E9E5B)        // calm "go" green (not alarm-bright)
-        val greenBorder = Color(0xFF49C77E)       // brighter green so the border reads on green
-        val roseStop = Color(0xFFB05566)          // muted rose — "heads up, ends your session"
-        val roseBorder = Color(0xFFD07686)        // brighter rose so the border reads on rose
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Start / Stop service.
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .then(
-                        if (serviceRunning)
-                            Modifier
-                                .background(roseStop)
-                                .border(1.5.dp, roseBorder, RoundedCornerShape(18.dp))
-                        else
-                            Modifier
-                                .background(greenStart)
-                                .border(1.5.dp, greenBorder, RoundedCornerShape(18.dp))
-                    )
-                    .pointerInput(serviceRunning) {
-                        detectTapGestures(
-                            onTap = {
-                                app.injector.buzz(longPress = false)
-                                if (serviceRunning) {
-                                    com.portalpad.app.service.PortalPadForegroundService.stop(context)
-                                } else {
-                                    onEnableClick()
-                                }
-                            },
-                            onLongPress = {
-                                // Long-press → jump straight to Start > Setup (power-user
-                                // shortcut), regardless of running state. Firmer buzz.
-                                app.injector.buzz(longPress = true)
-                                onOpenStartSetup()
-                            },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        if (serviceRunning) "Stop Service" else "Start Service",
-                        color = PhoneOnSurface,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        if (serviceRunning) "(stops the external display)" else "(required before launching)",
-                        color = PhoneOnSurface.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            // Pre-launch "Touchpad Modes" button when service is stopped; becomes the
-            // dynamic Launch trackpad / air mouse / remote button once running.
-            if (!serviceRunning) {
-                val standardGrad = Brush.verticalGradient(
-                    listOf(Color(0xFF3366AD), Color(0xFF244D87)),
-                )
-                val inputOnlyGrad = Brush.verticalGradient(
-                    listOf(Color(0xFF1F8299), Color(0xFF165F73)),
-                )
-                val modeBorder = if (inputOnlyMode) PhoneTeal else Color(0xFF5A95E8)
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (inputOnlyMode) inputOnlyGrad else standardGrad)
-                        .border(1.5.dp, modeBorder, RoundedCornerShape(18.dp))
-                        .testTag("start_launch_trackpad_button")
-                        .clickable {
-                            app.injector.buzz(longPress = false)
-                            showPreLaunchModeDialog = true
-                        },
-                    contentAlignment = Alignment.Center,
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StartControlDeck(
+            serviceRunning = serviceRunning,
+            inputOnlyMode = inputOnlyMode,
+            externalDisplayConnected = externalDisplayId != null,
+            launchLabel = launchLabel,
+            onSelectInputOnlyMode = { enabled ->
+                app.injector.buzz(longPress = false)
+                app.setInputOnlyMode(enabled)
+            },
+            onStartClick = {
+                app.injector.buzz(longPress = false)
+                onEnableClick()
+            },
+            onStopClick = {
+                app.injector.buzz(longPress = false)
+                com.portalpad.app.service.PortalPadForegroundService.stop(context)
+            },
+            onLongPressSetup = {
+                app.injector.buzz(longPress = true)
+                onOpenStartSetup()
+            },
+            onLaunchTrackpadClick = {
+                if (accessMode == AccessMode.SHIZUKU &&
+                    shizukuStatus != ShizukuManager.Status.READY
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    ) {
-                        Text(
-                            "Touchpad Modes",
-                            color = PhoneOnSurface,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (inputOnlyMode) "(Input-Only • tap to switch)" else "(Standard • tap to switch)",
-                            color = PhoneOnSurface.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    showShizukuLaunchPrompt = true
+                } else {
+                    launchTrackpadNow()
                 }
-            } else {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (canLaunchTrackpad) greenStart else PhoneSurface)
-                        .then(
-                            if (canLaunchTrackpad)
-                                Modifier.border(1.5.dp, greenBorder, RoundedCornerShape(18.dp))
-                            else
-                                Modifier  // greyed/disabled → no border
-                        )
-                        .testTag("start_launch_trackpad_button")
-                        .clickable(enabled = canLaunchTrackpad) {
-                            // If the user is on Shizuku and it's not ready, launching
-                            // gives a frozen trackpad — redirect them to open Shizuku
-                            // first. Root users are never gated here.
-                            if (accessMode == AccessMode.SHIZUKU &&
-                                shizukuStatus != ShizukuManager.Status.READY
-                            ) {
-                                showShizukuLaunchPrompt = true
-                            } else {
-                                launchTrackpadNow()
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            launchLabel,
-                            color = if (canLaunchTrackpad) PhoneOnSurface else PhoneOnSurfaceMuted,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            when {
-                                externalDisplayId == null -> "(connect a display)"
-                                else -> "(opens on the display)"
-                            },
-                            color = if (canLaunchTrackpad) PhoneOnSurface.copy(alpha = 0.85f) else PhoneOnSurfaceMuted,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (showPreLaunchModeDialog && !serviceRunning) {
-            AlertDialog(
-                modifier = Modifier.border(1.dp, PhonePrimaryDim, RoundedCornerShape(28.dp)),
-                onDismissRequest = { showPreLaunchModeDialog = false },
-                containerColor = PhoneSurface,
-                title = {
-                    Text(
-                        "Launch Mode",
-                        color = PhoneOnSurface,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (!inputOnlyMode) PhonePrimaryDim.copy(alpha = 0.25f) else PhoneSurfaceVariant,
-                            border = BorderStroke(
-                                1.dp,
-                                if (!inputOnlyMode) Color(0xFF5A95E8) else PhoneSurfaceElevated,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("mode_option_standard")
-                                .clickable {
-                                    app.injector.buzz(longPress = false)
-                                    app.setInputOnlyMode(false)
-                                },
-                        ) {
-                            Row(
-                                Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                RadioButton(
-                                    selected = !inputOnlyMode,
-                                    onClick = {
-                                        app.injector.buzz(longPress = false)
-                                        app.setInputOnlyMode(false)
-                                    },
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Standard PortalPad",
-                                        color = PhoneOnSurface,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        "Full PortalPad virtual display, dock, and desktop overlays.",
-                                        color = PhoneOnSurfaceMuted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (inputOnlyMode) PhoneTeal.copy(alpha = 0.18f) else PhoneSurfaceVariant,
-                            border = BorderStroke(
-                                1.dp,
-                                if (inputOnlyMode) PhoneTeal else PhoneSurfaceElevated,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("mode_option_input_only")
-                                .clickable {
-                                    app.injector.buzz(longPress = false)
-                                    app.setInputOnlyMode(true)
-                                },
-                        ) {
-                            Row(
-                                Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                RadioButton(
-                                    selected = inputOnlyMode,
-                                    onClick = {
-                                        app.injector.buzz(longPress = false)
-                                        app.setInputOnlyMode(true)
-                                    },
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Input-Only (Pixel Desktop / DeX)",
-                                        color = PhoneOnSurface,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        "Control the native external desktop directly with no PortalPad overlays.",
-                                        color = PhoneOnSurfaceMuted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        modifier = Modifier.testTag("prelaunch_start_service_button"),
-                        onClick = {
-                            showPreLaunchModeDialog = false
-                            onEnableClick()
-                        },
-                    ) {
-                        Text(if (inputOnlyMode) "Start Input-Only" else "Start Service")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showPreLaunchModeDialog = false }) {
-                        Text("Cancel")
-                    }
-                },
-            )
-        }
+            },
+        )
 
         DeviceTakeoverNote()
       }
