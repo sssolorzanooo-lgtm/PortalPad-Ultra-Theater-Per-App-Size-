@@ -37,7 +37,7 @@ class StartControlDeckTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun stoppedState_showsFullWidthCompactModeCardsAboveLargerStartButton() {
+    fun stoppedState_showsFullWidthCompactModeCardsAboveMatchingStartButton() {
         var serviceRunning by mutableStateOf(false)
         var inputOnly by mutableStateOf(false)
         var startClicks = 0
@@ -69,8 +69,7 @@ class StartControlDeckTest {
         startButton.assertIsDisplayed()
         composeRule.onNodeWithText("Start Service").assertIsDisplayed()
 
-        // Verify layout geometry: mode buttons stacked vertically, exact same width as Start button,
-        // and slimmer vertically so the Start button remains larger below them.
+        // Verify layout geometry: mode buttons and Start button share full width and slim height
         val standardBounds = standardCard.getBoundsInRoot()
         val inputOnlyBounds = inputOnlyCard.getBoundsInRoot()
         val startBounds = startButton.getBoundsInRoot()
@@ -87,8 +86,8 @@ class StartControlDeckTest {
         val startHeight = startBounds.bottom - startBounds.top
         val standardHeight = standardBounds.bottom - standardBounds.top
         val inputOnlyHeight = inputOnlyBounds.bottom - inputOnlyBounds.top
-        assertTrue(startHeight > standardHeight)
-        assertTrue(startHeight > inputOnlyHeight)
+        assertEquals(standardHeight.value, startHeight.value, 2f)
+        assertEquals(inputOnlyHeight.value, startHeight.value, 2f)
 
         // Selecting Input-Only selects the mode without immediately starting the service
         inputOnlyCard.performClick()

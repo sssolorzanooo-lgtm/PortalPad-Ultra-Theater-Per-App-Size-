@@ -62,7 +62,7 @@ import com.portalpad.app.ui.theme.PhoneTeal
  * Primary Start-tab control deck:
  * 1. Top section: compact full-width launch mode buttons (`Standard` vs `Input-Only`) matching
  *    the width of the action row below.
- * 2. Bottom row: a prominent, taller `Start` button when stopped, transitioning to
+ * 2. Bottom row: a matching full-width slim `Start` button when stopped, transitioning to
  *    side-by-side `Stop Service` and `Launch Trackpad` buttons while running.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -144,13 +144,14 @@ internal fun StartControlDeck(
             label = "start_tab_action_row",
         ) { isRunning ->
             if (!isRunning) {
+                val startShape = RoundedCornerShape(16.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 74.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .heightIn(min = 50.dp)
+                        .clip(startShape)
                         .background(greenBrush)
-                        .border(1.5.dp, greenBorder, RoundedCornerShape(20.dp))
+                        .border(1.5.dp, greenBorder, startShape)
                         .testTag("start_service_button")
                         .combinedClickable(
                             onClick = onStartClick,
@@ -161,30 +162,33 @@ internal fun StartControlDeck(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f)),
+                                .background(Color.White.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
                                 contentDescription = null,
                                 tint = PhoneOnSurface,
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
+                        Spacer(Modifier.width(10.dp))
+                        Column(
+                            horizontalAlignment = Alignment.Start,
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
                             Text(
                                 text = if (inputOnlyMode) "Start Input-Only" else "Start Service",
                                 color = PhoneOnSurface,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -195,7 +199,7 @@ internal fun StartControlDeck(
                                 } else {
                                     "Standard PortalPad • Long-press for Setup"
                                 },
-                                color = PhoneOnSurface.copy(alpha = 0.88f),
+                                color = PhoneOnSurface.copy(alpha = 0.86f),
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
