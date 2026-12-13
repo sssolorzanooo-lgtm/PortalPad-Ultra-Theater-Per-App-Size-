@@ -725,6 +725,7 @@ class PortalPadApp : Application() {
         val displayId: Int,
         val remainingSeconds: Int = RECONNECT_PROMPT_TIMEOUT_SEC,
         val totalSeconds: Int = RECONNECT_PROMPT_TIMEOUT_SEC,
+        val highlightedInputOnly: Boolean = true,
     )
 
     private val _inputOnlyMode = MutableStateFlow(false)
@@ -795,22 +796,31 @@ class PortalPadApp : Application() {
             displayId = displayId,
             remainingSeconds = RECONNECT_PROMPT_TIMEOUT_SEC,
             totalSeconds = RECONNECT_PROMPT_TIMEOUT_SEC,
+            highlightedInputOnly = true,
         )
         reconnectPromptJob = appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             for (sec in (RECONNECT_PROMPT_TIMEOUT_SEC - 1) downTo 0) {
                 kotlinx.coroutines.delay(1000L)
-                if (_reconnectModePrompt.value == null) return@launch
+                val current = _reconnectModePrompt.value ?: return@launch
                 if (sec <= 0) {
-                    resolveReconnectPrompt(useInputOnly = false)
+                    resolveReconnectPrompt(useInputOnly = true)
                     return@launch
                 }
-                _reconnectModePrompt.value = ReconnectPromptState(
-                    displayId = displayId,
-                    remainingSeconds = sec,
-                    totalSeconds = RECONNECT_PROMPT_TIMEOUT_SEC,
-                )
+                _reconnectModePrompt.value = current.copy(remainingSeconds = sec)
             }
         }
+    }
+
+    fun setReconnectPromptHighlight(useInputOnly: Boolean) {
+        val current = _reconnectModePrompt.value ?: return
+        if (current.highlightedInputOnly != useInputOnly) {
+            _reconnectModePrompt.value = current.copy(highlightedInputOnly = useInputOnly)
+        }
+    }
+
+    fun confirmReconnectPromptHighlight() {
+        val current = _reconnectModePrompt.value ?: return
+        resolveReconnectPrompt(useInputOnly = current.highlightedInputOnly)
     }
 
     fun resolveReconnectPrompt(useInputOnly: Boolean) {
@@ -818,6 +828,7 @@ class PortalPadApp : Application() {
         reconnectPromptJob = null
         val cb = reconnectPromptCallback
         reconnectPromptCallback = null
+        injector.reconnectPromptPointerActive = false
         _reconnectModePrompt.value = null
         clearInputOnlyUnexpectedDisconnect()
         runCatching { com.portalpad.app.presentation.ReconnectModeOverlay.dismiss() }
@@ -829,6 +840,7 @@ class PortalPadApp : Application() {
         reconnectPromptJob?.cancel()
         reconnectPromptJob = null
         reconnectPromptCallback = null
+        injector.reconnectPromptPointerActive = false
         _reconnectModePrompt.value = null
         runCatching { com.portalpad.app.presentation.ReconnectModeOverlay.dismiss() }
     }

@@ -149,6 +149,10 @@ class InputInjector(
     /** True while Tier 1 OS VirtualMouse is bound and active for the external display. */
     @Volatile var inputOnlyNativePointerActive: Boolean = false
 
+    /** True while the post-disconnect mode chooser prompt is temporarily driving a pointer
+     *  on the physical external display before Input-Only vs PortalPad is confirmed. */
+    @Volatile var reconnectPromptPointerActive: Boolean = false
+
     @Volatile private var virtualMouseDragActive: Boolean = false
 
     private val relMoveLock = Any()
@@ -160,7 +164,10 @@ class InputInjector(
         runCatching { PortalPadApp.instance.activeBoundBackend?.isReady == true }.getOrDefault(false)
 
     fun isInputOnlyNativePointerActive(): Boolean =
-        inputOnlyMode && inputOnlyNativePointerActive && displayId != 0 && activeBoundBackendReady()
+        (inputOnlyMode || reconnectPromptPointerActive) &&
+            inputOnlyNativePointerActive &&
+            displayId != 0 &&
+            activeBoundBackendReady()
 
     /** Whether the active injection backend — Shizuku OR root shell — can deliver
      *  input right now. When it can't, gestures fall back to a11y. (Previously
@@ -185,7 +192,7 @@ class InputInjector(
             usingVd = usingVd,
             mirrorTargetDisplayZero = mirrorTargetDisplayZero,
             backendReady = backendReady,
-            inputOnlyMode = inputOnlyMode,
+            inputOnlyMode = inputOnlyMode || reconnectPromptPointerActive,
             a11yAvailable = PortalPadAccessibilityService.instance != null,
             inputOnlyNativePointerActive = isInputOnlyNativePointerActive(),
         )
@@ -2813,6 +2820,12 @@ class InputInjector(
         // needs the svc null-check ordering below. (The non-Samsung
         // preferA11yOnDevice gate that briefly lived here is gone — see the
         // history note on useA11y.)
+        if (!isInputOnlyNativePointerActive() &&
+            com.portalpad.app.presentation.ReconnectModeOverlay.tryConsumeClick(x.toFloat(), y.toFloat())
+        ) {
+            debugToast("Left click CONSUMED ReconnectModeOverlay ($x,$y)")
+            return@safe
+        }
         if (isInputOnlyNativePointerActive()) {
             val be = PortalPadApp.instance.activeBoundBackend?.takeIf { it.isReady }
             if (be != null) {
@@ -2835,7 +2848,7 @@ class InputInjector(
                 usingVd = usingVd,
                 mirrorTargetDisplayZero = mirrorTargetDisplayZero,
                 backendReady = backendReady,
-                inputOnlyMode = inputOnlyMode,
+                inputOnlyMode = inputOnlyMode || reconnectPromptPointerActive,
                 a11yAvailable = PortalPadAccessibilityService.instance != null,
                 inputOnlyNativePointerActive = isInputOnlyNativePointerActive(),
             )
@@ -3000,7 +3013,7 @@ class InputInjector(
                 usingVd = usingVd,
                 mirrorTargetDisplayZero = mirrorTargetDisplayZero,
                 backendReady = backendReady,
-                inputOnlyMode = inputOnlyMode,
+                inputOnlyMode = inputOnlyMode || reconnectPromptPointerActive,
                 a11yAvailable = PortalPadAccessibilityService.instance != null,
                 inputOnlyNativePointerActive = isInputOnlyNativePointerActive(),
             )
@@ -3109,7 +3122,7 @@ class InputInjector(
                 usingVd = usingVd,
                 mirrorTargetDisplayZero = mirrorTargetDisplayZero,
                 backendReady = backendReady,
-                inputOnlyMode = inputOnlyMode,
+                inputOnlyMode = inputOnlyMode || reconnectPromptPointerActive,
                 a11yAvailable = PortalPadAccessibilityService.instance != null,
                 inputOnlyNativePointerActive = isInputOnlyNativePointerActive(),
             )

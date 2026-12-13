@@ -314,6 +314,12 @@ class MainActivity : PinnedDensityActivity() {
                         onChoosePortalPad = {
                             app.resolveReconnectPrompt(useInputOnly = false)
                         },
+                        onHighlightChange = { useInputOnly ->
+                            app.setReconnectPromptHighlight(useInputOnly)
+                        },
+                        onConfirmHighlighted = {
+                            app.confirmReconnectPromptHighlight()
+                        },
                     )
                 }
 

@@ -773,6 +773,32 @@ class TrackpadActivity : PinnedDensityActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (app.reconnectModePrompt.value != null &&
+            event.action == android.view.KeyEvent.ACTION_DOWN
+        ) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> {
+                    app.setReconnectPromptHighlight(useInputOnly = true)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    app.setReconnectPromptHighlight(useInputOnly = false)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    app.confirmReconnectPromptHighlight()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
         app.phoneHomeExitCoordinator.reset()
         app.cancelTrackpadReboundAfterPhoneHome()
@@ -1826,11 +1852,15 @@ private fun TrackpadScreen(
         resolveDisplayLabel(app, id)
     }
 
+    val reconnectPrompt by app.reconnectModePrompt.collectAsState()
+
     // Tell the injector where to send input. 0 (DEFAULT_DISPLAY) means events
     // go to the local screen, which is wrong; fall back to that only if no
-    // external display is attached. Never touch hardware injector routing in preview mode.
+    // external display is attached. During the post-disconnect mode chooser,
+    // route pointer/click events to the reconnected physical display so the
+    // trackpad and air mouse can click the overlay cards directly.
     if (!previewMode) {
-        injector.displayId = externalDisplayId ?: 0
+        injector.displayId = externalDisplayId ?: reconnectPrompt?.displayId ?: 0
     }
 
     // Stable callback the remembered GestureSink can call to open the app
@@ -2586,6 +2616,23 @@ private fun TrackpadScreen(
             }
         }
 
+        if (!previewMode) {
+            reconnectPrompt?.let { promptState ->
+                Spacer(Modifier.height(10.dp))
+                com.portalpad.app.ui.common.ReconnectModeTopBanner(
+                    state = promptState,
+                    onChooseInputOnly = {
+                        injector.buzz(longPress = false)
+                        app.resolveReconnectPrompt(useInputOnly = true)
+                    },
+                    onChoosePortalPad = {
+                        injector.buzz(longPress = false)
+                        app.resolveReconnectPrompt(useInputOnly = false)
+                    },
+                )
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         AnimatedContent(
@@ -2801,23 +2848,38 @@ private fun TrackpadScreen(
                     },
                     onDpadUp = {
                         if (previewMode) previewCursor?.showAction("Remote: D-pad Up")
-                        else injector.dpadUp()
+                        else if (app.reconnectModePrompt.value != null) {
+                            injector.buzz(longPress = false)
+                            app.setReconnectPromptHighlight(useInputOnly = true)
+                        } else injector.dpadUp()
                     },
                     onDpadDown = {
                         if (previewMode) previewCursor?.showAction("Remote: D-pad Down")
-                        else injector.dpadDown()
+                        else if (app.reconnectModePrompt.value != null) {
+                            injector.buzz(longPress = false)
+                            app.setReconnectPromptHighlight(useInputOnly = false)
+                        } else injector.dpadDown()
                     },
                     onDpadLeft = {
                         if (previewMode) previewCursor?.showAction("Remote: D-pad Left")
-                        else injector.dpadLeft()
+                        else if (app.reconnectModePrompt.value != null) {
+                            injector.buzz(longPress = false)
+                            app.setReconnectPromptHighlight(useInputOnly = true)
+                        } else injector.dpadLeft()
                     },
                     onDpadRight = {
                         if (previewMode) previewCursor?.showAction("Remote: D-pad Right")
-                        else injector.dpadRight()
+                        else if (app.reconnectModePrompt.value != null) {
+                            injector.buzz(longPress = false)
+                            app.setReconnectPromptHighlight(useInputOnly = false)
+                        } else injector.dpadRight()
                     },
                     onDpadCenter = {
                         if (previewMode) previewCursor?.showAction("Remote: D-pad OK")
-                        else injector.dpadCenter()
+                        else if (app.reconnectModePrompt.value != null) {
+                            injector.buzz(longPress = false)
+                            app.confirmReconnectPromptHighlight()
+                        } else injector.dpadCenter()
                     },
                     onReturn = {
                         if (previewMode) previewCursor?.showAction("Remote: Return")

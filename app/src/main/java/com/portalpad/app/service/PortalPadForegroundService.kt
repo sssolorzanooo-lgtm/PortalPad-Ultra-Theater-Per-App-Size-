@@ -3576,6 +3576,45 @@ class PortalPadForegroundService : Service() {
         }
     }
 
+    private fun syncReconnectPromptPointer(app: PortalPadApp, external: Display) {
+        val extId = external.displayId
+        scope.launch {
+            val be = app.activeBoundBackend
+            val ok = if (be != null && be.isReady) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { be.ensureVirtualMouse(extId) }.getOrDefault(false)
+                }
+            } else {
+                false
+            }
+            if (app.reconnectModePrompt.value == null || app.physicalExternalDisplayId.value != extId) {
+                return@launch
+            }
+            if (ok && be != null && be.isReady) {
+                lastInputOnlyActiveDisplayId = extId
+                app.injector.inputOnlyNativePointerActive = true
+                cursorLockedTo2038 = false
+                cursorUpgradeJob?.cancel()
+                cursorUpgradeJob = null
+                cursorOverlay?.dismiss()
+                cursorOverlay = null
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        be.virtualMouseMove(extId, 1f, 0f)
+                        be.virtualMouseMove(extId, -1f, 0f)
+                    }
+                }
+                Log.i(TAG, "Reconnect prompt Tier 1 VirtualMouse active on display=$extId")
+            } else {
+                lastInputOnlyActiveDisplayId = extId
+                app.injector.inputOnlyNativePointerActive = false
+                recreateCursorOnTop(external)
+                cursorOverlay?.raise()
+                Log.i(TAG, "Reconnect prompt Tier 2 CursorOverlay active on display=$extId")
+            }
+        }
+    }
+
     private fun applyReconnectChoice(useInputOnly: Boolean) {
         val tag = if (useInputOnly) "reconnect-choice-input-only" else "reconnect-choice-portalpad"
         mainHandler.post {
@@ -3652,6 +3691,7 @@ class PortalPadForegroundService : Service() {
             app.setVirtualDisplayId(null)
             app.injector.usingVd = false
             app.injector.mirrorTargetDisplayZero = false
+            app.injector.reconnectPromptPointerActive = false
             app.injector.displayId = external.displayId
             app.injector.updateExternalMouseConnected(
                 BluetoothMouseController.hasExternalPointerConnected(applicationContext),
@@ -3690,12 +3730,24 @@ class PortalPadForegroundService : Service() {
             dismissVdMirror()
             dismissTransitionSpinnerWhenReady()
             app.setPhysicalExternalDisplayId(external.displayId)
+            app.injector.usingVd = false
+            app.injector.mirrorTargetDisplayZero = false
+            app.injector.reconnectPromptPointerActive = true
+            app.injector.displayId = external.displayId
+            app.injector.updateExternalMouseConnected(
+                BluetoothMouseController.hasExternalPointerConnected(applicationContext),
+            )
+            runCatching { app.injector.updateDisplaySizeForRotation() }
+            lastOverlayDisplay = external
             com.portalpad.app.presentation.ReconnectModeOverlay.show(this, external)
             app.showReconnectModePrompt(external.displayId) { useInputOnly ->
                 applyReconnectChoice(useInputOnly)
             }
+            syncReconnectPromptPointer(app, external)
             return
         }
+
+        app.injector.reconnectPromptPointerActive = false
 
         if (lastInputOnlyActiveDisplayId != null) {
             lastInputOnlyActiveDisplayId = null
